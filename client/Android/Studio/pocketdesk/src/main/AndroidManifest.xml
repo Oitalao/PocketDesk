@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Digital/rosto (ou o PIN do celular) antes de abrir a conexão. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
+    <!-- O núcleo do FreeRDP pede câmera e microfone; o PocketDesk não usa nenhum dos dois
+         (/sound é só reprodução). -->
+    <uses-permission android:name="android.permission.CAMERA" tools:node="remove" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
+
+    <application
+        android:name=".App"
+        android:label="PocketDesk"
+        android:icon="@mipmap/icone_app"
+        android:roundIcon="@mipmap/icone_app"
+        android:theme="@style/PocketDesk"
+        android:allowBackup="false"
+        tools:replace="android:theme,android:allowBackup">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".SessaoActivity"
+            android:exported="false"
+            android:theme="@style/PocketDesk.Sessao"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:windowSoftInputMode="adjustNothing|stateHidden"
+            android:screenOrientation="portrait" />
+        <!-- Telas do app FreeRDP original que vêm no núcleo, exportadas: fora. Em especial a
+             SessionActivity, que abria sessão com argumentos de qualquer link freerdp://. -->
+        <activity android:name="com.freerdp.freerdpcore.presentation.SessionActivity" tools:node="remove" />
+        <activity android:name="com.freerdp.freerdpcore.presentation.ShortcutsActivity" tools:node="remove" />
+        <activity-alias android:name="com.freerdp.freerdpcore.presentation.CreateShortcuts" tools:node="remove" />
+        <activity android:name="com.freerdp.freerdpcore.presentation.BookmarkActivity" tools:node="remove" />
+        <activity android:name="com.freerdp.freerdpcore.presentation.ApplicationSettingsActivity" tools:node="remove" />
+        <activity android:name="com.freerdp.freerdpcore.presentation.AboutActivity" tools:node="remove" />
+        <activity android:name="com.freerdp.freerdpcore.presentation.HelpActivity" tools:node="remove" />
+
+        <service
+            android:name=".Mantem"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Manter aberta a sessão de área de trabalho remota enquanto o usuário troca de aplicativo" />
+        </service>
+    </application>
+</manifest>

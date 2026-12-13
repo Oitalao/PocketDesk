@@ -49,6 +49,11 @@ public class GlobalApp extends Application implements LibFreeRDP.EventListener
 		void onConnectionSuccess();
 		void onConnectionFailure();
 		void onDisconnected();
+
+		/** PocketDesk: a sessão caiu e o FreeRDP está tentando reconectar (tentativa 1, 2...). */
+		default void onReconnecting(int tentativa)
+		{
+		}
 	}
 
 	private static final Map<Long, SessionEventListener> sessionListeners =
@@ -186,6 +191,12 @@ public class GlobalApp extends Application implements LibFreeRDP.EventListener
 	{
 		Log.v(TAG, "OnDisconnected");
 		dispatch(instance, SessionEventListener::onDisconnected);
+	}
+
+	@Override public void OnReconnecting(long instance, int tentativa)
+	{
+		Log.v(TAG, "OnReconnecting " + tentativa);
+		dispatch(instance, l -> l.onReconnecting(tentativa));
 	}
 
 	// TimerTask for disconnecting sessions after screen was turned off

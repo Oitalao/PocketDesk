@@ -174,7 +174,90 @@ public class LibFreeRDP
 
 	private static native boolean freerdp_send_monitor_layout(long inst, int width, int height);
 
+	// PocketDesk
+	private static native boolean freerdp_send_touch_event(long inst, int flags, int finger, int x,
+	                                                       int y);
+	private static native boolean freerdp_rail_execute(long inst, String program, String args);
+	private static native boolean freerdp_has_touch(long inst);
+
+	/** O servidor aceitou toque de verdade (RDPEI)? O Windows sim; o xrdp não. */
+	public static boolean hasTouch(long inst)
+	{
+		return freerdp_has_touch(inst);
+	}
+	private static native boolean freerdp_rail_activate(long inst, long windowId);
+	private static native boolean freerdp_rail_system_command(long inst, long windowId, int command);
+
+	public static final int TOUCH_DOWN = 0x01;
+	public static final int TOUCH_UP = 0x02;
+	public static final int TOUCH_MOTION = 0x04;
+	public static final int TOUCH_CANCEL = 0x08;
+
+	public static boolean setArguments(long inst, String[] args)
+	{
+		return freerdp_parse_arguments(inst, args);
+	}
+
+	public static boolean sendTouchEvent(long inst, int flags, int finger, int x, int y)
+	{
+		return freerdp_send_touch_event(inst, flags, finger, x, y);
+	}
+
+	public static boolean railExecute(long inst, String program, String args)
+	{
+		return freerdp_rail_execute(inst, program, args);
+	}
+
+	public static boolean railActivate(long inst, long windowId)
+	{
+		return freerdp_rail_activate(inst, windowId);
+	}
+
+	public static boolean railSystemCommand(long inst, long windowId, int command)
+	{
+		return freerdp_rail_system_command(inst, windowId, command);
+	}
+
+	private static void OnRailWindowTitle(long inst, long windowId, String title)
+	{
+		SessionState s = GlobalApp.getSession(inst);
+		if (s == null)
+			return;
+		UIEventListener uiEventListener = s.getUIEventListener();
+		if (uiEventListener != null)
+			uiEventListener.OnRailWindowTitle(windowId, title);
+	}
+
 	private static native String freerdp_get_last_error_string(long inst);
+
+	private static native int freerdp_get_last_error(long inst);
+
+	private static native boolean freerdp_send_scancode_event(long inst, int scancode,
+	                                                          boolean down);
+
+	/** PocketDesk: tecla pelo scancode (conjunto 1; 0x100 = estendida). */
+	public static boolean sendScancodeEvent(long inst, int scancode, boolean down)
+	{
+		return freerdp_send_scancode_event(inst, scancode, down);
+	}
+
+	/** PocketDesk: código do último erro do FreeRDP (classe << 16 | tipo; freerdp/error.h). */
+	public static int getLastError(long inst)
+	{
+		return freerdp_get_last_error(inst);
+	}
+
+	public static String getLastErrorString(long inst)
+	{
+		return freerdp_get_last_error_string(inst);
+	}
+
+	/** PocketDesk: chamado pela thread da sessão a cada tentativa de reconexão automática. */
+	private static void OnReconnecting(long inst, int tentativa)
+	{
+		if (listener != null)
+			listener.OnReconnecting(inst, tentativa);
+	}
 
 	public static void setEventListener(EventListener l)
 	{
@@ -858,6 +941,10 @@ public class LibFreeRDP
 		void OnDisconnecting(long instance);
 
 		void OnDisconnected(long instance);
+
+		default void OnReconnecting(long instance, int tentativa)
+		{
+		}
 	}
 
 	public interface UIEventListener
@@ -902,6 +989,10 @@ public class LibFreeRDP
 		void OnRailWindowDestroy(long windowId);
 
 		void OnRailSessionEnd();
+
+		default void OnRailWindowTitle(long windowId, String title)
+		{
+		}
 
 		void OnRailMonitoredDesktop(long[] windowIds, long activeWindowId);
 	}

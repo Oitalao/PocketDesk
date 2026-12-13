@@ -17,6 +17,8 @@
 #include <freerdp/client/rail.h>
 #include <freerdp/settings.h>
 #include <freerdp/window.h>
+#include <winpr/string.h>
+#include <inttypes.h>
 
 #include "android_jni_callback.h"
 #include "android_rail.h"
@@ -193,6 +195,46 @@ static BOOL android_rail_non_monitored_desktop(rdpContext* context,
 	return TRUE;
 }
 
+/* PocketDesk: título da janela e maximizar automático */
+static void pocketdesk_rail_title(rdpContext* context, UINT32 windowId, const RAIL_UNICODE_STRING* t)
+{
+	if (!t || !t->string || t->length == 0)
+		return;
+	JNIEnv* env = nullptr;
+	jboolean attached = jni_attach_thread(&env);
+	/* Direto do UTF-16 do Windows: NewStringUTF não aceita emoji (UTF-8 de 4 bytes) e pode derrubar o app. */
+	jstring js = (*env)->NewString(env, (const jchar*)t->string, (jsize)(t->length / sizeof(WCHAR)));
+	if (js)
+	{
+		freerdp_callback("OnRailWindowTitle", "(JJLjava/lang/String;)V", (jlong)context->instance,
+		                 (jlong)windowId, js);
+		(*env)->DeleteLocalRef(env, js);
+	}
+	if (attached)
+		jni_detach_thread();
+}
+
+static void pocketdesk_rail_maximize(rdpContext* context, const WINDOW_ORDER_INFO* orderInfo,
+                                   const WINDOW_STATE_ORDER* ws)
+{
+	androidContext* afc = (androidContext*)context;
+	const UINT32 flags = orderInfo->fieldFlags;
+	if (!afc->rail || !afc->rail->ClientSystemCommand || !(flags & WINDOW_ORDER_FIELD_STYLE))
+		return;
+	const UINT32 st = ws->style;
+	if (!(st & 0x00010000u) || (st & 0x40000000u)) /* sem WS_MAXIMIZEBOX ou WS_CHILD */
+		return;
+	if ((flags & WINDOW_ORDER_FIELD_OWNER) && ws->ownerWindowId != 0)
+		return;
+	if ((flags & WINDOW_ORDER_FIELD_SHOW) && ws->showState == 3) /* já maximizada */
+		return;
+	RAIL_SYSCOMMAND_ORDER cmd = { 0 };
+	cmd.windowId = orderInfo->windowId;
+	cmd.command = 0xF030; /* SC_MAXIMIZE */
+	const UINT rc = afc->rail->ClientSystemCommand(afc->rail, &cmd);
+	WLog_DBG(TAG, "maximizar janela 0x%08" PRIx32 ": %u", cmd.windowId, rc);
+}
+
 static BOOL android_rail_window_state(rdpContext* context, const WINDOW_ORDER_INFO* orderInfo,
                                       const WINDOW_STATE_ORDER* windowState)
 {
@@ -203,6 +245,11 @@ static BOOL android_rail_window_state(rdpContext* context, const WINDOW_ORDER_IN
 	const BOOL isNew = (flags & WINDOW_ORDER_STATE_NEW) != 0;
 	const BOOL isHidden =
 	    (flags & WINDOW_ORDER_FIELD_SHOW) && windowState->showState == WINDOW_HIDE;
+
+	if (flags & WINDOW_ORDER_FIELD_TITLE)
+		pocketdesk_rail_title(context, orderInfo->windowId, &windowState->titleInfo);
+	if (isNew)
+		pocketdesk_rail_maximize(context, orderInfo, windowState);
 
 	if (isHidden)
 	{

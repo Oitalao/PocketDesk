@@ -1,0 +1,18 @@
+# build output
+build/
+.cxx/
+.gradle/
+.kotlin/
+.idea/
+*.iml
+/dist/
+client/Android/Studio/local.properties
+client/Android/Studio/freeRDPCore/src/main/jniLibs/
+client/Android/Studio/freeRDPCore/src/main/cpp/external/
+
+# never commit signing keys or token keys
+chave/
+*.jks
+*.keystore
+*.segredo
+assinatura.properties

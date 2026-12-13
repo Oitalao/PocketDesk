@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="fundo">#0F1115</color>
+    <color name="cartao">#1B1F27</color>
+    <color name="laranja">#EC7000</color>
+    <color name="azul">#003399</color>
+
+    <style name="PocketDesk" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/fundo</item>
+        <item name="android:statusBarColor">@color/fundo</item>
+        <item name="android:navigationBarColor">@color/fundo</item>
+        <item name="android:colorAccent">@color/laranja</item>
+    </style>
+
+    <style name="PocketDesk.Dialogo" parent="@android:style/Theme.DeviceDefault.Dialog.Alert">
+        <item name="android:colorAccent">@color/laranja</item>
+    </style>
+
+    <style name="PocketDesk.Sessao" parent="PocketDesk">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+    </style>
+</resources>

@@ -147,10 +147,14 @@ static BOOL android_process_event(ANDROID_EVENT_QUEUE* queue, freerdp* inst)
 				break;
 		}
 
+		const int tipo = event->type;
 		android_event_free(event);
 
-		if (!rc)
+		/* PocketDesk: uma tecla ou toque recusado não derruba a sessão; só o pedido de desconectar encerra. */
+		if (!rc && (tipo == EVENT_TYPE_DISCONNECT))
 			return FALSE;
+		if (!rc)
+			WLog_WARN(TAG, "evento %d recusado; sessão segue", tipo);
 	}
 
 	return TRUE;

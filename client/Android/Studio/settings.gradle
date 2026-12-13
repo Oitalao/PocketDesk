@@ -1,2 +1,3 @@
 include ':freeRDPCore'
 include ':aFreeRDP'
+include ':pocketdesk'

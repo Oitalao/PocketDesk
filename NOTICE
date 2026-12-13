@@ -1,0 +1,33 @@
+PocketDesk
+https://github.com/Oitalao/PocketDesk
+
+PocketDesk is a fork of FreeRDP 3.32.2 (https://github.com/FreeRDP/FreeRDP), the free
+implementation of the Remote Desktop Protocol, licensed under the Apache License, Version 2.0.
+FreeRDP is copyright its respective authors; see the copyright headers in each source file.
+
+PocketDesk's own code is also licensed under the Apache License, Version 2.0 (see LICENSE):
+  client/Android/Studio/pocketdesk/   Android app
+  windows/                            Windows helper, token bridge and installer
+
+Changes made to FreeRDP's own files (marked "PocketDesk:" in the source):
+  client/Android/Studio/freeRDPCore/src/main/cpp/android_event.c
+      a refused key or touch event no longer ends the session.
+  client/Android/Studio/freeRDPCore/src/main/cpp/android_freerdp.c
+      native touch (RDPEI) and RemoteApp window commands; key events by scancode; last error
+      code; reconnection callback that stops at once when the app asks to disconnect; waits for
+      the session thread before freeing the context.
+  client/Android/Studio/freeRDPCore/src/main/cpp/android_rail.c
+      window title and automatic maximize for RemoteApp windows.
+  client/Android/Studio/freeRDPCore/src/main/java/com/freerdp/freerdpcore/application/GlobalApp.java
+      reconnection callback.
+  client/Android/Studio/freeRDPCore/src/main/java/com/freerdp/freerdpcore/services/LibFreeRDP.java
+      Java side of the native additions above.
+  client/Android/Studio/settings.gradle, client/Android/Studio/gradle.properties
+      build of the PocketDesk module.
+  README.md renamed to README-FreeRDP.md.
+
+The Android app also contains libraries that FreeRDP's Android build downloads and compiles
+(versions from cmake/DepVersions.cmake), each under its own license, available with its source
+code from the official project: OpenSSL 4.0.1, FFmpeg n8.1, OpenH264 2.6.0, libjpeg-turbo
+3.1.4.1, libwebp 1.6.0, libpng 1.6.58, Opus 1.5.2, cJSON 1.7.19 and uriparser 1.0.2; and, from
+FreeRDP's Android core dependencies, SQLCipher for Android and AndroidX libraries.

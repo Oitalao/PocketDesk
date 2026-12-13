@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Símbolo: branco com detalhe laranja, na área segura do ícone adaptável -->
+    <group android:scaleX="0.140625" android:scaleY="0.140625" android:translateX="18" android:translateY="18">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="30" android:pathData="M206,80h100a46,46 0 0 1 46,46v260a46,46 0 0 1 -46,46h-100a46,46 0 0 1 -46,-46v-260a46,46 0 0 1 46,-46z"/>
+        <path android:fillColor="#FFFFFF" android:pathData="M238,108h36a6,6 0 0 1 6,6v0a6,6 0 0 1 -6,6h-36a6,6 0 0 1 -6,-6v-0a6,6 0 0 1 6,-6z"/>
+        <path android:strokeColor="#F07A12" android:strokeWidth="12" android:pathData="M204,196h104a12,12 0 0 1 12,12v64a12,12 0 0 1 -12,12h-104a12,12 0 0 1 -12,-12v-64a12,12 0 0 1 12,-12z"/>
+        <path android:fillColor="#F07A12" android:pathData="M246.01,290h19.98a0.01,0.01 0 0 1 0.01,0.01v23.98a0.01,0.01 0 0 1 -0.01,0.01h-19.98a0.01,0.01 0 0 1 -0.01,-0.01v-23.98a0.01,0.01 0 0 1 0.01,-0.01z"/>
+        <path android:fillColor="#F07A12" android:pathData="M226,310h60a6,6 0 0 1 6,6v0a6,6 0 0 1 -6,6h-60a6,6 0 0 1 -6,-6v-0a6,6 0 0 1 6,-6z"/>
+    </group>
+</vector>

@@ -1,0 +1,69 @@
+apply plugin: 'com.android.application'
+
+// Chave de assinatura: fora do repositório. Padrão: pasta "chave" ao lado da pasta do repositório
+// (ou -PpastaChave=/caminho). Arquivo assinatura.properties com arquivo=, senha= e apelido=.
+// Sem ela, o APK release sai sem assinatura (assine depois com apksigner).
+File pastaChave = project.hasProperty('pastaChave') ? new File(project.property('pastaChave')) : new File(rootDir, '../../../../chave')
+Properties assinatura = new Properties()
+File arquivoAssinatura = new File(pastaChave, 'assinatura.properties')
+if (arquivoAssinatura.canRead()) {
+    assinatura.load(new FileInputStream(arquivoAssinatura))
+}
+
+// Chave da ponte do token: normalmente digitada no app (Editar computador). Só um build pessoal
+// a embute (-PtokenEmbutido=true, lendo token.segredo da pasta da chave); o app então a guarda
+// nos computadores já cadastrados. O build público NUNCA leva chave nenhuma.
+File arquivoToken = new File(pastaChave, 'token.segredo')
+String segredoToken = (project.findProperty('tokenEmbutido') == 'true' && arquivoToken.canRead()) ? arquivoToken.text.trim() : ''
+
+android {
+    namespace 'br.italo.pocketdesk'
+    compileSdkVersion = rootProject.ext.compileApi
+    buildToolsVersion = rootProject.ext.toolsVersion
+
+    defaultConfig {
+        // applicationId do app desde a primeira versão: mudar obrigaria a reinstalar do zero.
+        applicationId 'br.italo.italodex'
+        minSdkVersion 30
+        targetSdkVersion rootProject.ext.targetApi
+        versionCode 16
+        versionName '1.5.1'
+        buildConfigField 'String', 'TOKEN_SEGREDO', "\"${segredoToken}\""
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    // Testes de unidade no build release (o debug recompilaria todo o motor nativo).
+    testBuildType 'release'
+
+    signingConfigs {
+        release {
+            if (assinatura.getProperty('arquivo')) {
+                storeFile new File(pastaChave, assinatura.getProperty('arquivo'))
+                storePassword assinatura.getProperty('senha')
+                keyAlias assinatura.getProperty('apelido')
+                keyPassword assinatura.getProperty('senha')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (assinatura.getProperty('arquivo')) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation project(':freeRDPCore')
+    // Testes das regras sem Android (Regras.kt): ./gradlew :pocketdesk:testReleaseUnitTest
+    testImplementation 'junit:junit:4.13.2'
+}

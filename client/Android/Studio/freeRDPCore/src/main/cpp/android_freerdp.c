@@ -37,6 +37,7 @@
 #include <freerdp/channels/channels.h>
 #include <freerdp/client/channels.h>
 #include <freerdp/client/cmdline.h>
+#include <freerdp/client.h>
 #include <freerdp/constants.h>
 #include <freerdp/locale/keyboard.h>
 #include <freerdp/primitives.h>
@@ -480,6 +481,22 @@ static void android_post_disconnect(freerdp* instance)
 	gdi_free(instance);
 }
 
+/* PocketDesk: avisa o app a cada tentativa de reconexão automática (faixa "Reconectando…") e
+ * para de tentar na hora se o app pediu para desconectar. A espera entre tentativas fica em
+ * no máximo 3 s (a do FreeRDP é o prazo de conexão TCP, 15 s, e não olha o pedido de saída). */
+static SSIZE_T android_retry_dialog(freerdp* instance, const char* what, size_t current,
+                                    void* userarg)
+{
+	WINPR_ASSERT(instance);
+	if (freerdp_shall_disconnect_context(instance->context))
+		return -1;
+	const SSIZE_T delay = client_common_retry_dialog(instance, what, current, userarg);
+	if (delay < 0)
+		return delay;
+	freerdp_callback("OnReconnecting", "(JI)V", (jlong)instance, (jint)(current + 1));
+	return delay > 3000 ? 3000 : delay;
+}
+
 static void android_post_final_disconnect(freerdp* instance)
 {
 	WINPR_ASSERT(instance);
@@ -727,6 +744,7 @@ static BOOL android_client_new(freerdp* instance, rdpContext* context)
 	instance->VerifyCertificateEx = android_verify_certificate_ex;
 	instance->VerifyChangedCertificateEx = android_verify_changed_certificate_ex;
 	instance->LogonErrorInfo = nullptr;
+	instance->RetryDialog = android_retry_dialog;
 	return TRUE;
 }
 
@@ -856,6 +874,24 @@ JNIEXPORT void JNICALL Java_com_freerdp_freerdpcore_services_LibFreeRDP_freerdp_
 {
 	freerdp* inst = (freerdp*)instance;
 
+	/* PocketDesk: freerdp_connect só cria a thread da sessão; liberar o contexto com ela ainda
+	 * encerrando derrubava o app (código nativo usando memória já liberada). Espera a thread
+	 * acabar; se ela travar, prefere vazar a memória a derrubar o app. */
+	if (inst && inst->context)
+	{
+		androidContext* actx = (androidContext*)inst->context;
+		if (actx->thread)
+		{
+			if (WaitForSingleObject(actx->thread, 20000) != WAIT_OBJECT_0)
+			{
+				WLog_ERR(TAG, "thread da sessao nao terminou em 20 s; contexto nao liberado");
+				return;
+			}
+			CloseHandle(actx->thread);
+			actx->thread = nullptr;
+		}
+	}
+
 	if (inst)
 		freerdp_client_context_free(inst->context);
 
@@ -876,6 +912,16 @@ Java_com_freerdp_freerdpcore_services_LibFreeRDP_freerdp_1get_1last_1error_1stri
 
 	return (*env)->NewStringUTF(
 	    env, freerdp_get_last_error_string(freerdp_get_last_error(inst->context)));
+}
+
+/* PocketDesk: código numérico do último erro (classe << 16 | tipo, como em freerdp/error.h). */
+JNIEXPORT jint JNICALL Java_com_freerdp_freerdpcore_services_LibFreeRDP_freerdp_1get_1last_1error(
+    JNIEnv* env, jclass cls, jlong instance)
+{
+	freerdp* inst = (freerdp*)instance;
+	if (!inst || !inst->context)
+		return 0;
+	return (jint)freerdp_get_last_error(inst->context);
 }
 
 JNIEXPORT jboolean JNICALL
@@ -1066,6 +1112,31 @@ Java_com_freerdp_freerdpcore_services_LibFreeRDP_freerdp_1send_1key_1event(JNIEn
 	return JNI_TRUE;
 }
 
+/* PocketDesk: tecla física pelo scancode (conjunto 1 do PC; bit 0x100 = estendida, E0). O
+ * teclado físico/Bluetooth manda a posição real da tecla, sem passar por código virtual. */
+JNIEXPORT jboolean JNICALL
+Java_com_freerdp_freerdpcore_services_LibFreeRDP_freerdp_1send_1scancode_1event(JNIEnv* env,
+                                                                                jclass cls,
+                                                                                jlong instance,
+                                                                                jint scancode,
+                                                                                jboolean down)
+{
+	freerdp* inst = (freerdp*)instance;
+	if (!inst)
+		return JNI_FALSE;
+	int flags = (down == JNI_TRUE) ? KBD_FLAGS_DOWN : KBD_FLAGS_RELEASE;
+	flags |= (scancode & 0x100) ? KBD_FLAGS_EXTENDED : 0;
+	ANDROID_EVENT* event = (ANDROID_EVENT*)android_event_key_new(flags, (UINT16)(scancode & 0xFF));
+	if (!event)
+		return JNI_FALSE;
+	if (!android_push_event(inst, event))
+	{
+		android_event_free(event);
+		return JNI_FALSE;
+	}
+	return JNI_TRUE;
+}
+
 JNIEXPORT jboolean JNICALL
 Java_com_freerdp_freerdpcore_services_LibFreeRDP_freerdp_1send_1unicodekey_1event(
     JNIEnv* env, jclass cls, jlong instance, jint keycode, jboolean down)
@@ -1230,6 +1301,89 @@ Java_com_freerdp_freerdpcore_services_LibFreeRDP_freerdp_1has_1camera_1redirecti
 	                                          FREERDP_VIDEO_FORMAT_YUV420P)
 	           ? JNI_TRUE
 	           : JNI_FALSE;
+}
+
+/* PocketDesk: toque nativo (RDPEI) e controle das janelas RemoteApp */
+JNIEXPORT jboolean JNICALL Java_com_freerdp_freerdpcore_services_LibFreeRDP_freerdp_1send_1touch_1event(
+    JNIEnv* env, jclass cls, jlong instance, jint flags, jint finger, jint x, jint y)
+{
+	freerdp* inst = (freerdp*)instance;
+	WINPR_UNUSED(env);
+	WINPR_UNUSED(cls);
+	if (!inst || !inst->context)
+		return JNI_FALSE;
+	return freerdp_client_handle_touch((rdpClientContext*)inst->context, (UINT32)flags, finger, 0,
+	                                   x, y)
+	           ? JNI_TRUE
+	           : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL Java_com_freerdp_freerdpcore_services_LibFreeRDP_freerdp_1has_1touch(
+    JNIEnv* env, jclass cls, jlong instance)
+{
+	freerdp* inst = (freerdp*)instance;
+	WINPR_UNUSED(env);
+	WINPR_UNUSED(cls);
+	if (!inst || !inst->context)
+		return JNI_FALSE;
+	return ((rdpClientContext*)inst->context)->rdpei ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL Java_com_freerdp_freerdpcore_services_LibFreeRDP_freerdp_1rail_1execute(
+    JNIEnv* env, jclass cls, jlong instance, jstring jprogram, jstring jargs)
+{
+	freerdp* inst = (freerdp*)instance;
+	WINPR_UNUSED(cls);
+	if (!inst || !inst->context || !jprogram)
+		return JNI_FALSE;
+	androidContext* afc = (androidContext*)inst->context;
+	if (!afc->rail || !afc->rail->ClientExecute)
+		return JNI_FALSE;
+	const char* program = (*env)->GetStringUTFChars(env, jprogram, nullptr);
+	const char* args = jargs ? (*env)->GetStringUTFChars(env, jargs, nullptr) : nullptr;
+	RAIL_EXEC_ORDER exec = { 0 };
+	exec.RemoteApplicationProgram = program;
+	exec.RemoteApplicationArguments = args;
+	const UINT rc = afc->rail->ClientExecute(afc->rail, &exec);
+	(*env)->ReleaseStringUTFChars(env, jprogram, program);
+	if (args)
+		(*env)->ReleaseStringUTFChars(env, jargs, args);
+	return rc == CHANNEL_RC_OK ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL Java_com_freerdp_freerdpcore_services_LibFreeRDP_freerdp_1rail_1activate(
+    JNIEnv* env, jclass cls, jlong instance, jlong windowId)
+{
+	freerdp* inst = (freerdp*)instance;
+	WINPR_UNUSED(env);
+	WINPR_UNUSED(cls);
+	if (!inst || !inst->context)
+		return JNI_FALSE;
+	androidContext* afc = (androidContext*)inst->context;
+	if (!afc->rail || !afc->rail->ClientActivate)
+		return JNI_FALSE;
+	RAIL_ACTIVATE_ORDER a = { 0 };
+	a.windowId = (UINT32)windowId;
+	a.enabled = TRUE;
+	return afc->rail->ClientActivate(afc->rail, &a) == CHANNEL_RC_OK ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_freerdp_freerdpcore_services_LibFreeRDP_freerdp_1rail_1system_1command(
+    JNIEnv* env, jclass cls, jlong instance, jlong windowId, jint command)
+{
+	freerdp* inst = (freerdp*)instance;
+	WINPR_UNUSED(env);
+	WINPR_UNUSED(cls);
+	if (!inst || !inst->context)
+		return JNI_FALSE;
+	androidContext* afc = (androidContext*)inst->context;
+	if (!afc->rail || !afc->rail->ClientSystemCommand)
+		return JNI_FALSE;
+	RAIL_SYSCOMMAND_ORDER c = { 0 };
+	c.windowId = (UINT32)windowId;
+	c.command = (UINT16)command;
+	return afc->rail->ClientSystemCommand(afc->rail, &c) == CHANNEL_RC_OK ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jstring JNICALL
