@@ -86,6 +86,8 @@ class SessaoActivity : Activity(), LibFreeRDP.UIEventListener, GlobalApp.Session
     private lateinit var faixa: TextView
     /** O botão laranja do menu (mostra também o Ctrl/Shift segurados). */
     private var botao: TextView? = null
+    /** O menu da sessão (painel dentro da janela). */
+    private var painel: Painel? = null
     private val ui = Handler(Looper.getMainLooper())
     private var sessao: SessionState? = null
     private var inst = 0L
@@ -128,6 +130,7 @@ class SessaoActivity : Activity(), LibFreeRDP.UIEventListener, GlobalApp.Session
             WindowInsets.CONSUMED
         }
         setContentView(raiz)
+        painel = Painel(this, raiz)
         esconderBarras()
 
         if (Build.VERSION.SDK_INT >= 33) {
@@ -206,10 +209,10 @@ class SessaoActivity : Activity(), LibFreeRDP.UIEventListener, GlobalApp.Session
                 try {
                     if (bloquear) {
                         // Win+L: bloqueia a tela do Windows antes de sair (só no Desconectar).
-                        LibFreeRDP.sendKeyEvent(i, VK_LWIN, true)
-                        LibFreeRDP.sendKeyEvent(i, VK_L, true)
-                        LibFreeRDP.sendKeyEvent(i, VK_L, false)
-                        LibFreeRDP.sendKeyEvent(i, VK_LWIN, false)
+                        LibFreeRDP.sendScancodeEvent(i, 0x15B, true)
+                        LibFreeRDP.sendScancodeEvent(i, 0x26, true)
+                        LibFreeRDP.sendScancodeEvent(i, 0x26, false)
+                        LibFreeRDP.sendScancodeEvent(i, 0x15B, false)
                         Thread.sleep(300)
                     }
                     // cancelConnection: também interrompe uma conexão/reconexão ainda em andamento
@@ -349,8 +352,8 @@ class SessaoActivity : Activity(), LibFreeRDP.UIEventListener, GlobalApp.Session
         reconectando = false
         faixa.visibility = View.GONE
         // Se a conexão caiu no meio de um toque com Shift, a sessão não fica com Shift preso.
-        LibFreeRDP.sendKeyEvent(inst, VK_LSHIFT, false)
-        LibFreeRDP.sendKeyEvent(inst, VK_CONTROL, false)
+        enviarTecla(VK_LSHIFT, false)
+        enviarTecla(VK_CONTROL, false)
         soltarTeclasFisicas()
         aviso.visibility = View.GONE
         Mantem.ligar(this, comp.nome) // não faz nada se o serviço já está de pé
@@ -629,15 +632,15 @@ class SessaoActivity : Activity(), LibFreeRDP.UIEventListener, GlobalApp.Session
     private fun alternarPresa(vk: Int) {
         atividade()
         if (!ativa) return
-        if (presas.remove(vk)) LibFreeRDP.sendKeyEvent(inst, vk, false)
-        else { presas.add(vk); LibFreeRDP.sendKeyEvent(inst, vk, true) }
+        if (presas.remove(vk)) enviarTecla(vk, false)
+        else { presas.add(vk); enviarTecla(vk, true) }
         mostrarPresas()
     }
 
     /** Solta no computador o Ctrl/Shift segurados (sair, segundo plano, reconexão). */
     private fun soltarPresas() {
         if (presas.isEmpty()) return
-        if (inst != 0L) presas.forEach { LibFreeRDP.sendKeyEvent(inst, it, false) }
+        if (inst != 0L) presas.forEach { enviarTecla(it, false) }
         presas.clear()
         mostrarPresas()
     }
@@ -718,12 +721,43 @@ class SessaoActivity : Activity(), LibFreeRDP.UIEventListener, GlobalApp.Session
         else -> null
     }
 
+    /**
+     * Manda a tecla ao computador pela POSIÇÃO (scancode, conjunto 1 do PC; 0x100 = estendida),
+     * e não pelo código virtual. O motor converte código virtual por uma tabela em que o Ctrl e o
+     * Alt genéricos (VK_CONTROL, VK_MENU) não existem — saíam como nada, e Ctrl+C, Ctrl+V, Alt+←
+     * e o "Segurar Ctrl" não chegavam — e as teclas estendidas (setas, tecla Windows, Home, End)
+     * só são achadas com o bit KBDEXT no código, que o app não manda: também saíam como nada.
+     * O teclado físico já usa este caminho e funciona.
+     */
+    private fun enviarTecla(vk: Int, desce: Boolean) {
+        if (inst == 0L) return
+        val sc = scancodeDe(vk)
+        if (sc != 0) LibFreeRDP.sendScancodeEvent(inst, sc, desce)
+        else LibFreeRDP.sendKeyEvent(inst, vk, desce)
+    }
+
+    private fun scancodeDe(vk: Int): Int = when (vk) {
+        VK_ESCAPE -> 0x01; VK_TAB -> 0x0F; VK_RETURN -> 0x1C; VK_BACK -> 0x0E; 0x20 -> 0x39
+        VK_CONTROL, 0xA2 -> 0x1D; 0x10, VK_LSHIFT -> 0x2A; VK_MENU, 0xA4 -> 0x38
+        VK_LWIN -> 0x15B
+        VK_UP -> 0x148; VK_DOWN -> 0x150; VK_LEFT -> 0x14B; VK_RIGHT -> 0x14D
+        VK_HOME -> 0x147; VK_END -> 0x14F; VK_PRIOR -> 0x149; VK_NEXT -> 0x151
+        VK_DELETE -> 0x153; 0x2D -> 0x152
+        in 0x41..0x5A -> intArrayOf(0x1E, 0x30, 0x2E, 0x20, 0x12, 0x21, 0x22, 0x23, 0x17, 0x24, 0x25, 0x26, 0x32,
+            0x31, 0x18, 0x19, 0x10, 0x13, 0x1F, 0x14, 0x16, 0x2F, 0x11, 0x2D, 0x15, 0x2C)[vk - 0x41]
+        0x30 -> 0x0B
+        in 0x31..0x39 -> 0x02 + (vk - 0x31)
+        in 0x70..0x79 -> 0x3B + (vk - 0x70) // F1..F10
+        0x7A -> 0x57; 0x7B -> 0x58          // F11, F12
+        else -> 0
+    }
+
     fun tecla(vk: Int) {
         atividade()
         if (!ativa) return
         if (linux) { nomeLinux(vk)?.let { comandoLinux("tecla $it"); return } }
-        LibFreeRDP.sendKeyEvent(inst, vk, true)
-        LibFreeRDP.sendKeyEvent(inst, vk, false)
+        enviarTecla(vk, true)
+        enviarTecla(vk, false)
     }
 
     private fun combinacao(vararg vks: Int) {
@@ -733,17 +767,17 @@ class SessaoActivity : Activity(), LibFreeRDP.UIEventListener, GlobalApp.Session
             val nomes = vks.map { nomeLinux(it) }
             if (nomes.all { it != null }) { comandoLinux("tecla " + nomes.joinToString("+")); return }
         }
-        vks.forEach { LibFreeRDP.sendKeyEvent(inst, it, true) }
-        vks.reversed().forEach { LibFreeRDP.sendKeyEvent(inst, it, false) }
+        vks.forEach { enviarTecla(it, true) }
+        vks.reversed().forEach { enviarTecla(it, false) }
         // O atalho soltou um Ctrl/Shift que estava segurado pelo menu: aperta de novo.
-        presas.forEach { if (it in vks) LibFreeRDP.sendKeyEvent(inst, it, true) }
+        presas.forEach { if (it in vks) enviarTecla(it, true) }
     }
 
     fun digitar(t: String) {
         atividade()
         if (!ativa) return
         // Shift segurado pelo menu é para escolher itens; ao digitar ele é solto (o Ctrl fica: Ctrl + letra é atalho).
-        if (presas.remove(VK_LSHIFT)) { LibFreeRDP.sendKeyEvent(inst, VK_LSHIFT, false); mostrarPresas() }
+        if (presas.remove(VK_LSHIFT)) { enviarTecla(VK_LSHIFT, false); mostrarPresas() }
         if (ajudanteTexto) {
             // Tudo pela mesma fila do ajudante (Enter e Tab como teclas), para não sair fora de ordem.
             val pedaco = StringBuilder()
@@ -892,8 +926,8 @@ class SessaoActivity : Activity(), LibFreeRDP.UIEventListener, GlobalApp.Session
 
     private fun alternarTeclado() {
         val aberto = window.decorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true
-        // Espera o menu fechar; senão o Android entrega o teclado à janela do menu.
-        ui.postDelayed({ if (aberto) fecharTeclado() else abrirTeclado() }, 250)
+        // Espera o painel do menu sumir (animação curta) antes de abrir ou fechar o teclado.
+        ui.postDelayed({ if (aberto) fecharTeclado() else abrirTeclado() }, 150)
     }
 
     /** Abre um programa: no Linux pelo ajudante; no Windows pela janela Executar (Win+R). */
@@ -941,31 +975,56 @@ class SessaoActivity : Activity(), LibFreeRDP.UIEventListener, GlobalApp.Session
     }
 
     private fun mostrarMenu() {
+        val p = painel ?: return
+        if (p.aberto) { p.fechar(); return }
+        atividade()
         val programas = comp.programas.filterNot { it.areaDeTrabalho }
-        val itens = mutableListOf(
-            "Teclado" to { alternarTeclado() },
-            (if (VK_CONTROL in presas) "Soltar o Ctrl" else "Segurar o Ctrl (escolher vários, um a um)") to { alternarPresa(VK_CONTROL) },
-            (if (VK_LSHIFT in presas) "Soltar o Shift" else "Segurar o Shift (escolher do primeiro ao último)") to { alternarPresa(VK_LSHIFT) },
-            "Selecionar tudo (Ctrl + A)" to { combinacao(VK_CONTROL, VK_A) },
-            (if (linux) "Menu de aplicativos" else "Iniciar (tecla Windows)") to { tecla(VK_LWIN) },
-            "Voltar página (Alt + ←)" to { combinacao(VK_MENU, VK_LEFT) },
-            "Copiar (Ctrl + C)" to { combinacao(VK_CONTROL, VK_C) },
-            "Colar (Ctrl + V)" to { combinacao(VK_CONTROL, VK_V) },
-            "Esc" to { tecla(VK_ESCAPE) },
-            "Tab" to { tecla(VK_TAB) },
-            "Enter" to { tecla(VK_RETURN) },
-            "Seta ↑" to { tecla(VK_UP) },
-            "Seta ↓" to { tecla(VK_DOWN) },
-            "Seta ←" to { tecla(VK_LEFT) },
-            "Seta →" to { tecla(VK_RIGHT) },
-        )
-        programas.forEach { p -> itens.add("Abrir ${p.nome}" to { abrirPrograma(p.caminho) }) }
-        itens.add("Como usar o toque" to { ajudaDoToque() })
-        itens.add("Tamanho das letras…" to { escolherTamanho() })
-        itens.add("Desconectar" to { bloquearAoSair = true; saindo = true; finish() })
-        Ui.dialogo(this).setTitle(comp.nome)
-            .setItems(itens.map { it.first }.toTypedArray()) { _, i -> itens[i].second() }
-            .show()
+        val tecladoAberto = window.decorView.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true
+        val ctrl = VK_CONTROL in presas
+        val shift = VK_LSHIFT in presas
+        p.abrir(comp.nome, if (conectado) "Conectado" else "Sem conexão", if (tecladoAberto) alturaTeclado else 0,
+            desconectar = { bloquearAoSair = true; saindo = true; finish() }) {
+            grade(2, listOf(
+                Painel.Item(if (tecladoAberto) "Fechar teclado" else "Teclado", "Digitar no computador") { alternarTeclado() },
+                if (linux) Painel.Item("Aplicativos", "Menu de aplicativos") { tecla(VK_LWIN) }
+                else Painel.Item("Iniciar", "Tecla Windows") { tecla(VK_LWIN) },
+            ))
+            secao("Atalhos")
+            grade(2, listOf(
+                Painel.Item("Copiar", "Ctrl + C") { combinacao(VK_CONTROL, VK_C) },
+                Painel.Item("Colar", "Ctrl + V") { combinacao(VK_CONTROL, VK_V) },
+                Painel.Item("Selecionar tudo", "Ctrl + A") { combinacao(VK_CONTROL, VK_A) },
+                Painel.Item("Voltar página", "Alt + ←") { combinacao(VK_MENU, VK_LEFT) },
+            ))
+            secao("Teclas")
+            grade(3, listOf(
+                Painel.Item("Esc", fica = true) { tecla(VK_ESCAPE) },
+                Painel.Item("Tab", fica = true) { tecla(VK_TAB) },
+                Painel.Item("Enter", fica = true) { tecla(VK_RETURN) },
+                null,
+                Painel.Item("↑", fica = true) { tecla(VK_UP) },
+                null,
+                Painel.Item("←", fica = true) { tecla(VK_LEFT) },
+                Painel.Item("↓", fica = true) { tecla(VK_DOWN) },
+                Painel.Item("→", fica = true) { tecla(VK_RIGHT) },
+            ), compacto = true)
+            secao("Escolher vários itens")
+            grade(2, listOf(
+                Painel.Item(if (ctrl) "Ctrl segurado" else "Segurar Ctrl",
+                    if (ctrl) "Toque para soltar" else "Escolher um a um", ligado = ctrl) { alternarPresa(VK_CONTROL) },
+                Painel.Item(if (shift) "Shift segurado" else "Segurar Shift",
+                    if (shift) "Toque para soltar" else "Do primeiro ao último", ligado = shift) { alternarPresa(VK_LSHIFT) },
+            ))
+            if (programas.isNotEmpty()) {
+                secao("Abrir programa")
+                grade(2, programas.map { pr -> Painel.Item(pr.nome) { abrirPrograma(pr.caminho) } })
+            }
+            secao("Ajustes")
+            grade(2, listOf(
+                Painel.Item("Tamanho das letras") { escolherTamanho() },
+                Painel.Item("Como usar o toque") { ajudaDoToque() },
+            ))
+        }
     }
 
     private fun ajudaDoToque() {

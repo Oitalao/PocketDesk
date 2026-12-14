@@ -1,8 +1,8 @@
 # Builds the Windows part of PocketDesk: PocketDeskHelper.exe, PocketDeskToken.exe and the
 # installer dist\PocketDesk-<version>-setup.exe (plus a copy named PocketDesk-setup.exe).
 # Needs only Windows (the C# compiler of .NET Framework 4 comes with it) and Inno Setup 6.
-#   powershell -ExecutionPolicy Bypass -File windows\build-windows.ps1 [-Versao 1.5.1]
-param([string]$Versao = "1.5.1")
+#   powershell -ExecutionPolicy Bypass -File windows\build-windows.ps1 [-Versao 1.6.0]
+param([string]$Versao = "1.6.0")
 $ErrorActionPreference = 'Stop'
 $aqui = $PSScriptRoot
 $raiz = Split-Path $aqui -Parent
@@ -22,8 +22,8 @@ $texto = [IO.File]::ReadAllText("$aqui\installer\configurar.ps1", [Text.Encoding
 Copy-Item (Join-Path $raiz 'LICENSE') "$saida\LICENSE.txt"
 Copy-Item (Join-Path $raiz 'NOTICE') "$saida\NOTICE.txt"
 
-$iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") |
-    Where-Object { Test-Path $_ } | Select-Object -First 1
+$iscc = @($env:ISCC, "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") |
+    Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup 6 not found (https://jrsoftware.org/isinfo.php)' }
 & $iscc /Q "/DVersao=$Versao" "/DOrigem=$saida" "$aqui\installer\PocketDesk.iss"
 if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' }

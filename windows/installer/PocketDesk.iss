@@ -4,7 +4,7 @@
 
 #define Nome "PocketDesk"
 #ifndef Versao
-  #define Versao "1.5.1"
+  #define Versao "1.6.0"
 #endif
 #ifndef Origem
   #define Origem "..\..\dist\windows"

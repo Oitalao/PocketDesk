@@ -24,8 +24,8 @@ using System.Threading;
 [assembly: System.Reflection.AssemblyTitle("PocketDesk Token")]
 [assembly: System.Reflection.AssemblyDescription("PocketDesk Token")]
 [assembly: System.Reflection.AssemblyProduct("PocketDesk")]
-[assembly: System.Reflection.AssemblyVersion("1.5.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.5.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.6.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.6.0.0")]
 
 static class W
 {

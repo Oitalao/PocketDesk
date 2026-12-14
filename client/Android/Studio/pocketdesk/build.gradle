@@ -26,8 +26,8 @@ android {
         applicationId 'br.italo.italodex'
         minSdkVersion 30
         targetSdkVersion rootProject.ext.targetApi
-        versionCode 16
-        versionName '1.5.1'
+        versionCode 17
+        versionName '1.6.0'
         buildConfigField 'String', 'TOKEN_SEGREDO', "\"${segredoToken}\""
     }
 

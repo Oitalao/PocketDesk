@@ -19,6 +19,13 @@
 
 #define TAG CLIENT_TAG("android")
 
+#include <pthread.h>
+
+/* PocketDesk: a fila é alimentada pela thread da tela (toque, teclas) e esvaziada pela thread do
+ * FreeRDP, sem trava nenhuma: o realloc de um lado e o deslocamento do outro podiam perder ou
+ * corromper eventos (ex.: o "soltar Ctrl" de um atalho). Uma trava só para todas as filas. */
+static pthread_mutex_t fila_trava = PTHREAD_MUTEX_INITIALIZER;
+
 #include "android_freerdp.h"
 #include "android_cliprdr.h"
 
@@ -26,13 +33,17 @@ BOOL android_push_event(freerdp* inst, ANDROID_EVENT* event)
 {
 	androidContext* aCtx = (androidContext*)inst->context;
 
+	pthread_mutex_lock(&fila_trava);
 	if (aCtx->event_queue->count >= aCtx->event_queue->size)
 	{
 		size_t new_size = aCtx->event_queue->size;
 		do
 		{
 			if (new_size >= SIZE_MAX - 128ull)
+			{
+				pthread_mutex_unlock(&fila_trava);
 				return FALSE;
+			}
 
 			new_size += 128ull;
 		} while (new_size <= aCtx->event_queue->count);
@@ -40,42 +51,47 @@ BOOL android_push_event(freerdp* inst, ANDROID_EVENT* event)
 		    realloc((void*)aCtx->event_queue->events, sizeof(ANDROID_EVENT*) * new_size);
 
 		if (!new_events)
+		{
+			pthread_mutex_unlock(&fila_trava);
 			return FALSE;
+		}
 
 		aCtx->event_queue->events = new_events;
 		aCtx->event_queue->size = new_size;
 	}
 
 	aCtx->event_queue->events[(aCtx->event_queue->count)++] = event;
+	pthread_mutex_unlock(&fila_trava);
 	return SetEvent(aCtx->event_queue->isSet);
 }
 
 static ANDROID_EVENT* android_peek_event(ANDROID_EVENT_QUEUE* queue)
 {
-	ANDROID_EVENT* event;
+	ANDROID_EVENT* event = nullptr;
 
-	if (queue->count < 1)
-		return nullptr;
-
-	event = queue->events[0];
+	pthread_mutex_lock(&fila_trava);
+	if (queue->count >= 1)
+		event = queue->events[0];
+	pthread_mutex_unlock(&fila_trava);
 	return event;
 }
 
 static ANDROID_EVENT* android_pop_event(ANDROID_EVENT_QUEUE* queue)
 {
-	ANDROID_EVENT* event;
+	ANDROID_EVENT* event = nullptr;
 
-	if (queue->count < 1)
-		return nullptr;
-
-	event = queue->events[0];
-	(queue->count)--;
-
-	for (size_t i = 0; i < queue->count; i++)
+	pthread_mutex_lock(&fila_trava);
+	if (queue->count >= 1)
 	{
-		queue->events[i] = queue->events[i + 1];
-	}
+		event = queue->events[0];
+		(queue->count)--;
 
+		for (size_t i = 0; i < queue->count; i++)
+		{
+			queue->events[i] = queue->events[i + 1];
+		}
+	}
+	pthread_mutex_unlock(&fila_trava);
 	return event;
 }
 

@@ -540,7 +540,7 @@ static class Ajudante
 /// PocketDesk foi instalado pelo instalador) ou abre a página de downloads. Falhou: silêncio.
 static class Atualizacao
 {
-    public const string VERSAO = "1.5.1";
+    public const string VERSAO = "1.6.0";
     const string PAGINA = "https://github.com/Oitalao/PocketDesk/releases/latest";
     const string API = "https://api.github.com/repos/Oitalao/PocketDesk/releases/latest";
     const string INSTALADOR = "PocketDesk-setup.exe";
